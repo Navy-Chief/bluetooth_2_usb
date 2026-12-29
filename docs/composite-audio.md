@@ -36,65 +36,53 @@ headset by its paired Bluetooth identity. The HFP profile called
 `headset-head-unit` provides mSBC on the tested headset. Resolve its index
 from the device's `EnumProfile` and apply it with `wpctl set-profile`.
 
-Set these variables to the exact observed `node.name` values; use the
-audio source exposed by the headset rather than its internal capture node.
+The interactive audio supervisor resolves endpoints and restarts both owned
+routes if the headset or USB endpoint disappears. The default mSBC profile
+uses ALSA's adaptive resampling loopback utility and the PipeWire ALSA
+adapter. Install the matching distribution package if it is absent:
 
-```bash
-USB_CAPTURE=alsa_input.platform-fe980000.usb.mono-fallback
-USB_PLAYBACK=alsa_output.platform-fe980000.usb.stereo-fallback
-# Set BT_PLAYBACK and BT_CAPTURE from the selected headset's actual node names.
-```
+~~~bash
+sudo apt-get install --no-install-recommends pipewire-alsa
+~~~
 
-The interactive audio supervisor resolves these node names automatically and
-restarts the two transient loopback streams if the selected headset or USB
-endpoint disappears. It selects the requested headset profile on reconnection.
-Run it from the same source checkout, as the PipeWire user:
+Run the audio supervisor from the same checkout as the PipeWire user:
 
-```bash
+~~~bash
 PYTHONPATH=src ~/.venvs/bluetooth_2_usb/bin/python -m bluetooth_2_usb.audio \
   --headset AA:BB:CC:DD:EE:FF
-```
+~~~
 
-Replace the example address with the paired headset's address. An optional
-`--profile` selects an exact PipeWire profile (default `headset-head-unit`).
-When mSBC negotiates but playback is silent, try the explicit CVSD profile:
+Replace the example address with the paired headset's address. The supervisor
+selects the headset-head-unit mSBC profile, opens the USB ALSA hardware PCM
+in each direction, and targets the explicit PipeWire headset streams. The
+adaptive resampler bridges independent USB and Bluetooth device clocks.
+The measured settings request 200 ms playback buffering and 100 ms
+microphone buffering. The Windows USB format remains 48 kHz S16_LE and the
+Bluetooth headset format is 16 kHz mono mSBC. The requested buffering is not
+a measured end-to-end latency.
 
-```bash
+A CVSD fallback remains available using the previously validated native
+PipeWire loopback routing:
+
+~~~bash
 PYTHONPATH=src ~/.venvs/bluetooth_2_usb/bin/python -m bluetooth_2_usb.audio \
   --headset AA:BB:CC:DD:EE:FF --profile headset-head-unit-cvsd
-```
+~~~
 
-During the Pi 4 lab validation the headset rendered a direct CVSD diagnostic
-tone after a silent mSBC direct-render test. Disconnect any direct Windows
-Bluetooth connection to the headset before testing the USB bridge. In Windows
-select the USB speakers and microphone named USB Headset. A separate headset
-endpoint can bypass the Pi.
-For manual diagnosis only, the corresponding transient commands are:
+Disconnect any direct Windows Bluetooth connection to the headset before
+testing the USB bridge. Select Speakers (USB Headset) and Microphone (USB
+Headset). Inspect pw-link -l for exact headset links, pw-top -b -n 3 for
+formats and error counters, and the supervisor terminal for alsaloop
+buffering and underrun diagnostics. The adaptive path accesses the USB ALSA
+card directly, so USB-side PipeWire links are only expected in the native
+CVSD path. Confirm actual listening and microphone-meter activity.
 
-```bash
-pw-loopback --name b2u-host-to-shokz --channels 1 --channel-map '[ MONO ]' \
-  --latency 50 --capture "$USB_CAPTURE" --playback "$BT_PLAYBACK" \
-  --capture-props 'node.dont-fallback=true node.dont-move=true' \
-  --playback-props 'node.dont-fallback=true node.dont-move=true'
-```
-
-```bash
-pw-loopback --name b2u-shokz-to-host --channels 1 --channel-map '[ MONO ]' \
-  --latency 50 --capture "$BT_CAPTURE" --playback "$USB_PLAYBACK" \
-  --capture-props 'node.dont-fallback=true node.dont-move=true' \
-  --playback-props 'node.dont-fallback=true node.dont-move=true'
-```
-
-Inspect the graph with `pw-link -l` to confirm each stream has only its
-intended endpoint. Check `pw-top -b -n 3` for errors and actual formats.
-Confirm both directions using deliberate Windows test audio and microphone
-meter activity; graph links alone establish routing, not audible playback.
-The 50 ms loopback setting requests a buffering latency. End-to-end latency
-requires an independent measurement.
+See [mSBC investigation and validation](msbc-validation.md) for the measured
+routing choices and known limitations.
 
 ## Stop and roll back
 
-Stop the audio supervisor (Ctrl+C) or the two manual loopbacks first, then stop the
+Stop the audio supervisor first (Ctrl+C), then stop the
 gadget runtime (Ctrl+C). Confirm the owned tree is removed and UDC is not
 attached:
 

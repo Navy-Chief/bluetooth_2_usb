@@ -126,9 +126,10 @@ report in /var/log/bluetooth_2_usb.
 
 ## Outstanding engineering issues
 
-- mSBC negotiated, but direct headset-render and bridge-render tests were
-  silent; the CVSD profile passed. The cause of the mSBC silence remains
-  unconfirmed. CVSD is narrowband voice-quality audio.
+- Initial mSBC direct-render and bridge-render tests were silent, while
+  CVSD passed. A subsequent investigation validated an adaptive mSBC
+  routing approach. See [mSBC validation](msbc-validation.md) for the
+  findings, hybrid buffering settings and remaining limitations.
 - PipeWire reports RTKit scheduling warnings on the current image. The
   warnings did not prevent measured CVSD functionality.
 - Validate unattended PipeWire startup and add minimal service orchestration

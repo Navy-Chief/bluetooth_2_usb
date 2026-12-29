@@ -6,13 +6,18 @@ import argparse
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import time
 from dataclasses import dataclass
 
 POLL_SECONDS = 2
+PROFILE_RETRY_SECONDS = 10
+PROFILE_SETTLE_SECONDS = 0.25
 USB_CARD_NAME = "UAC2_Gadget"
+USB_PCM = "hw:CARD=UAC2Gadget,DEV=0"
+USB_CTL = "hw:CARD=UAC2Gadget"
 PROFILE_NAME = "headset-head-unit"
 TARGET_PROPERTIES = "node.dont-fallback=true node.dont-move=true"
 
@@ -90,6 +95,86 @@ def loopback_command(name: str, source: AudioNode, sink: AudioNode) -> list[str]
     ]
 
 
+def adaptive_loopback_command(
+    source: AudioNode, sink: AudioNode, *, host_to_headset: bool
+) -> tuple[list[str], dict[str, str]]:
+    """Use ALSA's adaptive resampler across the independent USB and HFP clocks."""
+    if host_to_headset:
+        target = sink.name
+        name = "b2u-alsaloop-render"
+        endpoints = [
+            "-C",
+            USB_PCM,
+            "-P",
+            "pipewire:PERIOD_BYTES=2048,BUFFER_BYTES=32768",
+            "-Y",
+            USB_CTL,
+            "-X",
+            "pipewire",
+            "-c",
+            "1",
+        ]
+        latency = "200000"
+    else:
+        target = source.name
+        name = "b2u-alsaloop-mic"
+        endpoints = [
+            "-C",
+            "pipewire:PERIOD_BYTES=4096,BUFFER_BYTES=32768",
+            "-P",
+            USB_PCM,
+            "-Y",
+            "pipewire",
+            "-X",
+            USB_CTL,
+            "-c",
+            "2",
+        ]
+        latency = "100000"
+
+    # The USB hardware remains at its native 48 kHz. PipeWire adapts the
+    # targeted headset stream to mSBC, while alsaloop corrects clock drift.
+    command = [
+        "stdbuf",
+        "-oL",
+        "-eL",
+        "alsaloop",
+        *endpoints,
+        "-r",
+        "48000",
+        "-f",
+        "S16_LE",
+        "-t",
+        latency,
+        "-S",
+        "4",
+        "-A",
+        "2",
+        "-U",
+        "-v",
+    ]
+    env = dict(
+        os.environ, PIPEWIRE_NODE=target, PIPEWIRE_ALSA=f"{TARGET_PROPERTIES} node.dont-reconnect=true node.name={name}"
+    )
+    return command, env
+
+
+def _start_loopbacks(
+    routes: tuple[tuple[AudioNode, AudioNode], ...], profile: str, children: list[subprocess.Popen]
+) -> None:
+    # mSBC was verified with independent adaptive ALSA streams. Shared
+    # PipeWire loopback scheduling caused silent playback or controller faults.
+    names = ("b2u-host-to-shokz", "b2u-shokz-to-host")
+    for index, (name, (source, sink)) in enumerate(zip(names, routes, strict=True)):
+        if profile == PROFILE_NAME:
+            command, env = adaptive_loopback_command(source, sink, host_to_headset=index == 0)
+            children.append(subprocess.Popen(command, env=env))
+        else:
+            children.append(subprocess.Popen(loopback_command(name, source, sink)))
+    mode = "adaptive ALSA" if profile == PROFILE_NAME else "native PipeWire"
+    print(f"Started explicitly targeted {mode} audio loopbacks", flush=True)
+
+
 def _stop_loopbacks(children: list[subprocess.Popen]) -> None:
     for child in children:
         if child.poll() is None:
@@ -107,13 +192,16 @@ def run_audio_bridge(address: str, profile: str) -> None:
     children: list[subprocess.Popen] = []
     active_routes: tuple[tuple[AudioNode, AudioNode], ...] = ()
     status = None
+    profile_request: tuple[tuple[int, object], float] | None = None
     try:
         while True:
             routes = ()
+            delay = POLL_SECONDS
             try:
                 objects = json.loads(subprocess.check_output(["pw-dump"], text=True, timeout=5))
                 device = headset_device(objects, address)
                 if device is None:
+                    profile_request = None
                     message = "Waiting for paired headset"
                 elif current_profile(device) != profile:
                     _stop_loopbacks(children)
@@ -121,9 +209,23 @@ def run_audio_bridge(address: str, profile: str) -> None:
                     if index is None:
                         message = f"Waiting for headset profile {profile}"
                     else:
-                        subprocess.run(["wpctl", "set-profile", str(device["id"]), str(index)], check=True, timeout=5)
-                        message = f"Selecting headset profile {profile}"
+                        identity = (device["id"], _properties(device).get("object.serial"))
+                        now = time.monotonic()
+                        if (
+                            profile_request is None
+                            or profile_request[0] != identity
+                            or now - profile_request[1] >= PROFILE_RETRY_SECONDS
+                        ):
+                            profile_request = (identity, now)
+                            subprocess.run(
+                                ["wpctl", "set-profile", str(device["id"]), str(index)], check=True, timeout=5
+                            )
+                            message = f"Selecting headset profile {profile}"
+                            delay = PROFILE_SETTLE_SECONDS
+                        else:
+                            message = f"Waiting for headset profile {profile}"
                 else:
+                    profile_request = None
                     routes = resolve_routes(objects, device)
                     message = "Audio endpoints ready" if routes else "Waiting for USB and headset audio endpoints"
             except (subprocess.SubprocessError, json.JSONDecodeError) as exc:
@@ -132,14 +234,12 @@ def run_audio_bridge(address: str, profile: str) -> None:
             if routes != active_routes or any(child.poll() is not None for child in children):
                 _stop_loopbacks(children)
                 if routes:
-                    for name, (source, sink) in zip(("b2u-host-to-shokz", "b2u-shokz-to-host"), routes, strict=True):
-                        children.append(subprocess.Popen(loopback_command(name, source, sink)))
-                    print("Started explicitly targeted audio loopbacks", flush=True)
+                    _start_loopbacks(routes, profile, children)
                 active_routes = routes
             if message != status:
                 print(message, flush=True)
                 status = message
-            time.sleep(POLL_SECONDS)
+            time.sleep(delay)
     finally:
         _stop_loopbacks(children)
 
@@ -147,13 +247,22 @@ def run_audio_bridge(address: str, profile: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--headset", required=True, help="Paired Bluetooth headset address (AA:BB:CC:DD:EE:FF)")
-    parser.add_argument("--profile", default=PROFILE_NAME, help="Exact PipeWire headset profile name")
+    parser.add_argument("--profile", default=PROFILE_NAME, help="Exact PipeWire headset profile name (mSBC by default)")
     args = parser.parse_args()
     address = args.headset.upper()
     if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", address):
         parser.error("Invalid Bluetooth address")
     if os.geteuid() == 0:
         parser.error("Run this command as the PipeWire user")
+    if args.profile == PROFILE_NAME:
+        if not shutil.which("alsaloop") or not shutil.which("aplay"):
+            parser.error("mSBC routing requires ALSA utilities (alsaloop and aplay)")
+        try:
+            devices = subprocess.check_output(["aplay", "-L"], text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError) as exc:
+            parser.error(f"Could not inspect ALSA PCM devices: {exc}")
+        if "pipewire" not in devices.splitlines():
+            parser.error("mSBC routing requires the pipewire-alsa package")
 
     def request_stop(_signal, _frame) -> None:
         raise KeyboardInterrupt
