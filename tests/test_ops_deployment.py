@@ -407,6 +407,9 @@ class OpsDeploymentTest(unittest.TestCase):
                 stack.enter_context(patch(f"{OPS_DEPLOYMENT}.remove_bluetooth_bind_mount_unit"))
                 stack.enter_context(patch(f"{OPS_DEPLOYMENT}.remove_persist_mount_unit"))
                 stack.enter_context(patch(f"{OPS_DEPLOYMENT}.run", side_effect=fake_run))
+                stack.enter_context(
+                    patch(f"{OPS_DEPLOYMENT}.Path", side_effect=lambda value: root / str(value).lstrip("/"))
+                )
 
                 uninstall()
 

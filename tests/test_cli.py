@@ -112,6 +112,10 @@ class CliTest(unittest.TestCase):
             validate_env=False,
             version=False,
             uac2=False,
+            usb_vid=0x1D6B,
+            usb_pid=0x0104,
+            usb_manufacturer="quaxalber",
+            usb_product="",
         )
         env_status = cli.EnvironmentStatus(configfs=True, udc_present=True, udc_path=None)
 

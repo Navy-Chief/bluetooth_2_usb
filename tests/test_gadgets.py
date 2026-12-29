@@ -558,3 +558,20 @@ class GadgetDescriptorContractTest(unittest.TestCase):
         self.assertEqual(bytes(layout.devices[1].descriptor), DEFAULT_MOUSE_DESCRIPTOR)
         self.assertEqual(layout.devices[1].in_report_lengths, (MOUSE_IN_REPORT_LENGTH,))
         self.assertEqual(layout.devices[1].configfs_report_length, MOUSE_CONFIGFS_REPORT_LENGTH)
+
+    async def test_custom_composite_identity_writes_configfs(self) -> None:
+        identity = UsbIdentity("USB Composite Device", "stable123", 0x1209, 1, "Generic", True)
+        layout = build_default_layout(identity, uac2=True)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "usb_gadget" / "adafruit-blinka"
+            with (
+                patch(f"{GADGETS_CONFIG}.USB_GADGET_ROOT", root),
+                patch(f"{GADGETS_CONFIG}.resolve_single_udc_name", return_value="dummy.udc"),
+                patch.object(usb_hid, "gadget_root", str(root)),
+            ):
+                rebuild_gadget(layout)
+            self.assertEqual((root / "idVendor").read_text().strip(), "0x1209")
+            self.assertEqual((root / "idProduct").read_text().strip(), "0x0001")
+            self.assertEqual((root / "strings/0x409/manufacturer").read_text().strip(), "Generic")
+            self.assertEqual((root / "strings/0x409/product").read_text().strip(), "USB Composite Device")
+            self.assertEqual((root / "strings/0x409/serialnumber").read_text().strip(), "stable123-headset")

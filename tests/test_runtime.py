@@ -18,6 +18,10 @@ class RuntimeConfigTest(unittest.TestCase):
             auto=True,
             debug=False,
             uac2=True,
+            usb_vid=0x1209,
+            usb_pid=1,
+            usb_manufacturer="Generic",
+            usb_product="USB Composite Device",
             devices=["/dev/input/event7"],
             grab=True,
             shortcut=["KEY_LEFTCTRL", "KEY_F12"],
@@ -34,7 +38,18 @@ class RuntimeSignalTest(unittest.IsolatedAsyncioTestCase):
     def _runtime(self) -> Runtime:
         return Runtime(
             runtime_config_from_args(
-                SimpleNamespace(auto=False, debug=False, uac2=False, devices=[], grab=False, shortcut=[])
+                SimpleNamespace(
+                    auto=False,
+                    debug=False,
+                    uac2=False,
+                    devices=[],
+                    grab=False,
+                    shortcut=[],
+                    usb_vid=0x1D6B,
+                    usb_pid=0x0104,
+                    usb_manufacturer="quaxalber",
+                    usb_product="",
+                )
             )
         )
 

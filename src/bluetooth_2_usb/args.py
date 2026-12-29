@@ -1,6 +1,13 @@
 import argparse
 from dataclasses import dataclass, fields
 
+from .gadgets.identity import (
+    USB_GADGET_PID_COMBO,
+    USB_GADGET_VID_LINUX,
+    USB_MANUFACTURER,
+    parse_usb_id,
+    validate_usb_string,
+)
 from .inputs.filter import parse_devices
 
 
@@ -87,6 +94,18 @@ class CustomArgumentParser(argparse.ArgumentParser):
             "--uac2", action="store_true", help="Expose USB Audio Class 2 playback and capture alongside HID."
         )
         self.add_argument(
+            "--usb-vid", type=parse_usb_id, default=USB_GADGET_VID_LINUX, help="USB vendor ID in hexadecimal."
+        )
+        self.add_argument(
+            "--usb-pid", type=parse_usb_id, default=USB_GADGET_PID_COMBO, help="USB product ID in hexadecimal."
+        )
+        self.add_argument(
+            "--usb-manufacturer", type=validate_usb_string, default=USB_MANUFACTURER, help="USB manufacturer string."
+        )
+        self.add_argument(
+            "--usb-product", type=validate_usb_string, default=None, help="Override the USB product string."
+        )
+        self.add_argument(
             "--grab",
             "-g",
             action="store_true",
@@ -159,6 +178,10 @@ class Arguments:
     validate_env: bool
     output: str
     uac2: bool = False
+    usb_vid: int = USB_GADGET_VID_LINUX
+    usb_pid: int = USB_GADGET_PID_COMBO
+    usb_manufacturer: str = USB_MANUFACTURER
+    usb_product: str = ""
 
     def __str__(self) -> str:
         return ", ".join(f"{field.name}={getattr(self, field.name)}" for field in fields(self))
@@ -191,4 +214,8 @@ def parse_args(argv: list[str] | None = None) -> Arguments:
         validate_env=args.validate_env,
         output=args.output,
         uac2=args.uac2,
+        usb_vid=args.usb_vid,
+        usb_pid=args.usb_pid,
+        usb_manufacturer=args.usb_manufacturer,
+        usb_product=args.usb_product or "",
     )

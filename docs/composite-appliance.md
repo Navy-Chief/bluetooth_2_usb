@@ -79,6 +79,10 @@ B2U_GRAB=false
 B2U_SHORTCUT=
 B2U_DEBUG=false
 B2U_UAC2=true
+B2U_USB_VID=0x1d6b
+B2U_USB_PID=0x0104
+B2U_USB_MANUFACTURER=quaxalber
+B2U_USB_PRODUCT=
 ~~~
 
 Validate using the installed venv:
@@ -87,6 +91,25 @@ Validate using the installed venv:
 sudo /opt/bluetooth_2_usb/venv/bin/python -m bluetooth_2_usb.service_settings --check
 sudo /opt/bluetooth_2_usb/venv/bin/python -m bluetooth_2_usb --validate-env
 ~~~
+
+## USB identity
+
+The VID and PID apply to the whole composite device. Use hexadecimal IDs
+assigned or authorized for your device. The manufacturer and optional exact
+product string accept 1–126 printable ASCII characters. Quote values containing
+spaces. An empty B2U_USB_PRODUCT uses the original automatic product name
+(including the Audio suffix in composite mode). The persistent serial remains
+stable for each installation and retains the composite suffix.
+
+For a private test appliance, pid.codes reserves VID 0x1209 / PID 0x0001 for
+in-house testing only; it is not unique and must not be used for redistributed,
+sold or manufactured devices. See https://pid.codes/1209/0001/ . Keep test
+identities in local configuration. A VID/PID change results in new Windows
+device instances; verify all HID and audio endpoints and select the new audio
+endpoints when needed. Validate the settings before restarting the gadget
+service. For host loopback tools, the default Linux udev rule and VID/PID
+fallback match the original identifiers; for custom identifiers, use explicit
+device selection and appropriate host permissions.
 
 ## Configure the unprivileged audio service
 

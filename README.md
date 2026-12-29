@@ -127,6 +127,10 @@ Default managed-service values:
 | `B2U_SHORTCUT` | `CTRL+SHIFT+F12` |
 | `B2U_DEBUG` | `false` |
 | `B2U_UAC2` | `false` |
+| `B2U_USB_VID` | `0x1d6b` |
+| `B2U_USB_PID` | `0x0104` |
+| `B2U_USB_MANUFACTURER` | `quaxalber` |
+| `B2U_USB_PRODUCT` | empty (automatic product name) |
 
 After editing the runtime settings:
 
@@ -141,6 +145,10 @@ Runtime CLI and environment reference:
 | `--auto, -a` | `B2U_AUTO` | Enable auto relay. All readable input devices are relayed automatically except known excluded platform devices. |
 | `--devices DEVICES` | `B2U_DEVICES` | Comma-separated list of devices to relay. Each value may match an input device path, `uniq`, `phys`, Bluetooth MAC address, or case-insensitive substring of the device name. Example: `--devices '/dev/input/event2,a1:b2:c3:d4:e5:f6,0A-1B-2C-3D-4E-5F,logi'`. |
 | `--uac2` | `B2U_UAC2` | Optionally expose USB Audio Class 2 with the HID interfaces. Audio routing uses the separate user audio service described in the [composite appliance guide](docs/composite-appliance.md). |
+| `--usb-vid HEX` | `B2U_USB_VID` | Shared USB vendor ID, hexadecimal. |
+| `--usb-pid HEX` | `B2U_USB_PID` | Shared USB product ID, hexadecimal. |
+| `--usb-manufacturer NAME` | `B2U_USB_MANUFACTURER` | Host-visible manufacturer string. |
+| `--usb-product NAME` | `B2U_USB_PRODUCT` | Override the complete host-visible product string. |
 | `--grab, -g` | `B2U_GRAB` | Grab the input devices, suppressing local events on the Pi while the devices are relayed. |
 | `--shortcut SHORTCUT, -s SHORTCUT` | `B2U_SHORTCUT` | A plus-separated list of key names to press simultaneously in order to toggle relaying. |
 | `--debug, -d` | `B2U_DEBUG` | Enable debug mode and increase log verbosity. |

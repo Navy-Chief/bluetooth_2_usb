@@ -22,7 +22,14 @@ import usb_hid
 
 from ..hid.constants import MOUSE_CONFIGFS_REPORT_LENGTH, MOUSE_IN_REPORT_LENGTH
 from ..hid.descriptors import DEFAULT_KEYBOARD_DESCRIPTOR, DEFAULT_MOUSE_DESCRIPTOR
-from .identity import USB_PRODUCT_NAME, USB_SERIAL_NUMBER, UsbIdentity
+from .identity import (
+    USB_GADGET_PID_COMBO,
+    USB_GADGET_VID_LINUX,
+    USB_MANUFACTURER,
+    USB_PRODUCT_NAME,
+    USB_SERIAL_NUMBER,
+    UsbIdentity,
+)
 
 USB_CFG_REQUIRED_ATTR = 0x80
 """USB configuration bmAttributes bit 7: required by the USB specification."""
@@ -175,6 +182,9 @@ class GadgetLayout:
     configuration_name: str = USB_CFG_LABEL
     max_speed: str | None = None
     uac2: bool = False
+    vendor_id: int = USB_GADGET_VID_LINUX
+    product_id: int = USB_GADGET_PID_COMBO
+    manufacturer: str = USB_MANUFACTURER
 
 
 def build_default_layout(identity: UsbIdentity | None = None, *, uac2: bool = False) -> GadgetLayout:
@@ -210,7 +220,14 @@ def build_default_layout(identity: UsbIdentity | None = None, *, uac2: bool = Fa
             ),
         ),
         bcd_device="0x0207" if uac2 else USB_DEV_RELEASE_BCD,
-        product_name=f"{resolved_product_name} Audio" if uac2 else resolved_product_name,
+        product_name=(
+            f"{resolved_product_name} Audio"
+            if uac2 and not (identity and identity.exact_product_name)
+            else resolved_product_name
+        ),
+        vendor_id=identity.vendor_id if identity else USB_GADGET_VID_LINUX,
+        product_id=identity.product_id if identity else USB_GADGET_PID_COMBO,
+        manufacturer=identity.manufacturer if identity else USB_MANUFACTURER,
         serial_number=f"{resolved_serial_number[:56]}-headset" if uac2 else resolved_serial_number,
         configuration_name="Config 1: HID and UAC2" if uac2 else USB_CFG_LABEL,
         uac2=uac2,

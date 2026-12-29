@@ -263,6 +263,10 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
                         "B2U_UAC2=false",
+                        "B2U_USB_VID=0x1d6b",
+                        "B2U_USB_PID=0x0104",
+                        "B2U_USB_MANUFACTURER=quaxalber",
+                        "B2U_USB_PRODUCT=",
                     ]
                 )
                 + "\n",
@@ -280,6 +284,10 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
                         "B2U_UAC2=false",
+                        "B2U_USB_VID=0x1d6b",
+                        "B2U_USB_PID=0x0104",
+                        "B2U_USB_MANUFACTURER=quaxalber",
+                        "B2U_USB_PRODUCT=",
                     ]
                 )
                 + "\n",
@@ -343,6 +351,10 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
                         "B2U_UAC2=false",
+                        "B2U_USB_VID=0x1d6b",
+                        "B2U_USB_PID=0x0104",
+                        "B2U_USB_MANUFACTURER=quaxalber",
+                        "B2U_USB_PRODUCT=",
                     ]
                 )
                 + "\n",
@@ -356,3 +368,31 @@ class ServiceSettingsTest(unittest.TestCase):
             settings = load_service_settings(env_file)
             self.assertTrue(settings.uac2)
             self.assertIn("--uac2", build_runtime_argv(settings))
+
+    def test_custom_usb_settings_flow_to_runtime(self) -> None:
+        from bluetooth_2_usb.args import parse_args
+        from bluetooth_2_usb.runtime.config import runtime_config_from_args
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env_file = Path(tmpdir) / "bluetooth_2_usb"
+            env_file.write_text(
+                "B2U_USB_VID=0x1209\nB2U_USB_PID=0001\nB2U_USB_MANUFACTURER='Generic Devices'\n"
+                "B2U_USB_PRODUCT='USB Composite Device'\n",
+                encoding="utf-8",
+            )
+            settings = load_service_settings(env_file)
+            config = runtime_config_from_args(parse_args(build_runtime_argv(settings)))
+            self.assertEqual((config.usb_vid, config.usb_pid), (0x1209, 1))
+            self.assertEqual(config.usb_manufacturer, "Generic Devices")
+            self.assertEqual(config.usb_product, "USB Composite Device")
+            canonicalize_service_settings_bools(env_file)
+            self.assertEqual(load_service_settings(env_file), settings)
+
+    def test_invalid_usb_settings_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env_file = Path(tmpdir) / "bluetooth_2_usb"
+            for assignment in ("B2U_USB_VID=0x10000", "B2U_USB_PID=xyz", "B2U_USB_VID=0", "B2U_USB_MANUFACTURER="):
+                with self.subTest(assignment=assignment):
+                    env_file.write_text(assignment + "\n", encoding="utf-8")
+                    with self.assertRaises(ServiceSettingsError):
+                        load_service_settings(env_file)

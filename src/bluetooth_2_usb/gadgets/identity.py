@@ -46,6 +46,25 @@ USB_PRODUCT_SUFFIX_PATTERN = re.compile(r"^[A-Za-z0-9._ -]{1,48}$")
 class UsbIdentity:
     product_name: str
     serial_number: str
+    vendor_id: int = USB_GADGET_VID_LINUX
+    product_id: int = USB_GADGET_PID_COMBO
+    manufacturer: str = USB_MANUFACTURER
+    exact_product_name: bool = False
+
+
+def parse_usb_id(value: str) -> int:
+    if not re.fullmatch(r"(?:0[xX])?[0-9a-fA-F]{1,4}", value):
+        raise ValueError("USB ID must be a hexadecimal number from 0001 to ffff.")
+    result = int(value, 16)
+    if result == 0:
+        raise ValueError("USB ID must be nonzero.")
+    return result
+
+
+def validate_usb_string(value: str) -> str:
+    if not value or len(value) > 126 or not value.isascii() or not value.isprintable():
+        raise ValueError("USB descriptor string must contain 1-126 printable ASCII characters.")
+    return value
 
 
 def usb_configfs_hex_u16(value: int) -> str:
@@ -129,7 +148,14 @@ def _write_persisted_serial(path: Path, serial: str) -> None:
 
 
 def load_or_create_usb_identity(
-    *, serial_override: str = "", product_suffix: str = "", state_path: Path = DEFAULT_USB_IDENTITY_PATH
+    *,
+    serial_override: str = "",
+    product_suffix: str = "",
+    state_path: Path = DEFAULT_USB_IDENTITY_PATH,
+    vendor_id: int = USB_GADGET_VID_LINUX,
+    product_id: int = USB_GADGET_PID_COMBO,
+    manufacturer: str = USB_MANUFACTURER,
+    product_name: str = "",
 ) -> UsbIdentity:
     if serial_override.strip():
         serial = validate_usb_serial(serial_override)
@@ -148,4 +174,11 @@ def load_or_create_usb_identity(
                     serial,
                 )
 
-    return UsbIdentity(product_name=product_name_with_suffix(product_suffix), serial_number=serial)
+    return UsbIdentity(
+        product_name=validate_usb_string(product_name) if product_name else product_name_with_suffix(product_suffix),
+        serial_number=serial,
+        vendor_id=vendor_id,
+        product_id=product_id,
+        manufacturer=validate_usb_string(manufacturer),
+        exact_product_name=bool(product_name),
+    )

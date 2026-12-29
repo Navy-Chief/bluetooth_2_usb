@@ -44,7 +44,12 @@ class Runtime:
 
     async def run(self) -> None:
         relay_gate = RelayGate()
-        identity = load_or_create_usb_identity()
+        identity = load_or_create_usb_identity(
+            vendor_id=self._config.usb_vid,
+            product_id=self._config.usb_pid,
+            manufacturer=self._config.usb_manufacturer,
+            product_name=self._config.usb_product,
+        )
         logger.info("Using USB gadget identity: product=%r serial=%r", identity.product_name, identity.serial_number)
         hid_gadgets = HidGadgets(identity, uac2=self._config.uac2)
         try:

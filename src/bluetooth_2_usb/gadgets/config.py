@@ -22,7 +22,7 @@ from pathlib import Path
 import usb_hid
 
 from ..udc import resolve_single_udc_name
-from .identity import USB_GADGET_PID_COMBO, USB_GADGET_VID_LINUX, USB_MANUFACTURER, usb_configfs_hex_u16
+from .identity import usb_configfs_hex_u16
 from .layout import GadgetHidDevice, GadgetLayout
 
 USB_GADGET_ROOT = Path(usb_hid.gadget_root)
@@ -174,10 +174,10 @@ def _build_gadget(layout: GadgetLayout) -> tuple[GadgetHidDevice, ...]:
     _write_text(USB_GADGET_ROOT / "bDeviceProtocol", "0x01" if layout.uac2 else USB_DEV_PROTOCOL_NONE)
     _write_text(USB_GADGET_ROOT / "bDeviceSubClass", "0x02" if layout.uac2 else USB_DEV_SUBCLASS_NONE)
     _write_text(USB_GADGET_ROOT / "bMaxPacketSize0", USB_EP0_MAX_PACKET_SIZE_BYTES)
-    _write_text(USB_GADGET_ROOT / "idProduct", usb_configfs_hex_u16(USB_GADGET_PID_COMBO))
-    _write_text(USB_GADGET_ROOT / "idVendor", usb_configfs_hex_u16(USB_GADGET_VID_LINUX))
+    _write_text(USB_GADGET_ROOT / "idProduct", usb_configfs_hex_u16(layout.product_id))
+    _write_text(USB_GADGET_ROOT / "idVendor", usb_configfs_hex_u16(layout.vendor_id))
     _write_text(gadget_strings / "serialnumber", layout.serial_number)
-    _write_text(gadget_strings / "manufacturer", USB_MANUFACTURER)
+    _write_text(gadget_strings / "manufacturer", layout.manufacturer)
     _write_text(gadget_strings / "product", layout.product_name)
 
     _write_text(config_strings / "configuration", layout.configuration_name)
