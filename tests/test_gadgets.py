@@ -16,6 +16,7 @@ from bluetooth_2_usb.gadgets.config import (
     _safe_unlink,
     rebuild_gadget,
     remove_owned_gadgets,
+    teardown_gadget,
 )
 from bluetooth_2_usb.gadgets.identity import (
     USB_GADGET_PID_COMBO,
@@ -468,6 +469,63 @@ class HidGadgetsLayoutTest(unittest.IsolatedAsyncioTestCase):
                 remove_owned_gadgets()
 
             self.assertTrue(webusb_use.exists())
+
+    async def test_uac2_layout_and_teardown(self) -> None:
+        default = build_default_layout()
+        layout = build_default_layout(uac2=True)
+        self.assertNotEqual(default.serial_number, layout.serial_number)
+        self.assertEqual(
+            [bytes(device.descriptor) for device in default.devices],
+            [bytes(device.descriptor) for device in layout.devices],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "gadget"
+            other = root.parent / "unrelated"
+            other.mkdir()
+            with (
+                patch(f"{GADGETS_CONFIG}.USB_GADGET_ROOT", root),
+                patch(f"{GADGETS_CONFIG}.resolve_single_udc_name", return_value="dummy.udc"),
+                patch.object(usb_hid, "gadget_root", str(root)),
+            ):
+                rebuild_gadget(layout)
+                audio = root / "functions/uac2.usb0"
+                self.assertEqual((audio / "c_chmask").read_text().strip(), "1")
+                self.assertEqual((audio / "p_chmask").read_text().strip(), "3")
+                for attribute in ("c_srate", "p_srate"):
+                    self.assertEqual((audio / attribute).read_text().strip(), "48000")
+                for attribute in ("c_ssize", "p_ssize"):
+                    self.assertEqual((audio / attribute).read_text().strip(), "2")
+                self.assertEqual((root / "configs/c.1/uac2.usb0").resolve(), audio)
+                self.assertEqual((root / "bDeviceClass").read_text().strip(), "0xef")
+                self.assertEqual((root / "UDC").read_text().strip(), "dummy.udc")
+                teardown_gadget()
+                self.assertFalse(root.exists())
+                self.assertTrue(other.exists())
+
+    async def test_failed_composite_bind_cleans_owned_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "gadget"
+            with (
+                patch(f"{GADGETS_CONFIG}.USB_GADGET_ROOT", root),
+                patch(f"{GADGETS_CONFIG}.resolve_single_udc_name", side_effect=RuntimeError("bind failed")),
+                self.assertRaisesRegex(RuntimeError, "bind failed"),
+            ):
+                rebuild_gadget(build_default_layout(uac2=True))
+            self.assertFalse(root.exists())
+
+    async def test_uac2_rebuild_retry_preserves_audio(self) -> None:
+        manager = HidGadgets(uac2=True)
+        with (
+            patch(f"{GADGETS_MANAGER}.rebuild_gadget", return_value=[]) as rebuild,
+            patch.object(manager, "prune_stale_hidg_nodes"),
+            patch.object(manager, "validate_hidg_nodes", side_effect=[RuntimeError("retry"), None]),
+            patch(f"{GADGETS_MANAGER}.ExtendedKeyboard"),
+            patch(f"{GADGETS_MANAGER}.ExtendedMouse"),
+            patch(f"{GADGETS_MANAGER}.ExtendedConsumerControl"),
+        ):
+            await manager.enable()
+        self.assertEqual(rebuild.call_count, 2)
+        self.assertTrue(all(call.args[0].uac2 for call in rebuild.call_args_list))
 
     async def test_from_existing_preserves_wakeup_on_write_by_default(self) -> None:
         base_device = GadgetHidDevice.from_existing(

@@ -174,9 +174,10 @@ class GadgetLayout:
     bm_attributes: int = USB_CFG_BM_ATTR_DEFAULT
     configuration_name: str = USB_CFG_LABEL
     max_speed: str | None = None
+    uac2: bool = False
 
 
-def build_default_layout(identity: UsbIdentity | None = None) -> GadgetLayout:
+def build_default_layout(identity: UsbIdentity | None = None, *, uac2: bool = False) -> GadgetLayout:
     resolved_product_name = USB_PRODUCT_NAME if identity is None else identity.product_name
     resolved_serial_number = USB_SERIAL_NUMBER if identity is None else identity.serial_number
     return GadgetLayout(
@@ -208,9 +209,11 @@ def build_default_layout(identity: UsbIdentity | None = None) -> GadgetLayout:
                 subclass=HID_FUNC_SUBCLASS_NONE,
             ),
         ),
-        bcd_device=USB_DEV_RELEASE_BCD,
-        product_name=resolved_product_name,
-        serial_number=resolved_serial_number,
+        bcd_device="0x0206" if uac2 else USB_DEV_RELEASE_BCD,
+        product_name=f"{resolved_product_name} Audio" if uac2 else resolved_product_name,
+        serial_number=f"{resolved_serial_number[:58]}-audio" if uac2 else resolved_serial_number,
+        configuration_name="Config 1: HID and UAC2" if uac2 else USB_CFG_LABEL,
+        uac2=uac2,
         max_power=USB_CFG_MAX_POWER_MA,
         bm_attributes=USB_CFG_BM_ATTR_COMBO,
         max_speed=USB_GADGET_MAX_SPEED,

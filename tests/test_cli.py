@@ -111,6 +111,7 @@ class CliTest(unittest.TestCase):
             output="text",
             validate_env=False,
             version=False,
+            uac2=False,
         )
         env_status = cli.EnvironmentStatus(configfs=True, udc_present=True, udc_path=None)
 

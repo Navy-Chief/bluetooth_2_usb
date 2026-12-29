@@ -109,7 +109,9 @@ For implementation details, see
 
 ## Runtime settings and CLI reference
 
-Manual runs use CLI flags. The managed service reads runtime settings from:
+Manual runs use CLI flags. For the optional composite audio prototype and interactive routing procedure, see [docs/composite-audio.md](docs/composite-audio.md).
+
+The managed service reads runtime settings from:
 
 ```bash
 /etc/default/bluetooth_2_usb
@@ -137,6 +139,7 @@ Runtime CLI and environment reference:
 | --- | --- | --- |
 | `--auto, -a` | `B2U_AUTO` | Enable auto relay. All readable input devices are relayed automatically except known excluded platform devices. |
 | `--devices DEVICES` | `B2U_DEVICES` | Comma-separated list of devices to relay. Each value may match an input device path, `uniq`, `phys`, Bluetooth MAC address, or case-insensitive substring of the device name. Example: `--devices '/dev/input/event2,a1:b2:c3:d4:e5:f6,0A-1B-2C-3D-4E-5F,logi'`. |
+| `--uac2` | n/a | Optionally expose USB Audio Class 2 with the HID interfaces. Audio routing must be configured separately in the user audio session. |
 | `--grab, -g` | `B2U_GRAB` | Grab the input devices, suppressing local events on the Pi while the devices are relayed. |
 | `--shortcut SHORTCUT, -s SHORTCUT` | `B2U_SHORTCUT` | A plus-separated list of key names to press simultaneously in order to toggle relaying. |
 | `--debug, -d` | `B2U_DEBUG` | Enable debug mode and increase log verbosity. |

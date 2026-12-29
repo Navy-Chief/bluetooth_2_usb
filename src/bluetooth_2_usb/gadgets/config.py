@@ -52,7 +52,7 @@ USB_DEV_SUBCLASS_NONE = "0x00"
 CONFIGFS_UNLINK_IGNORED_ERRNOS = {errno.EACCES, errno.EBUSY, errno.EPERM}
 """Unlink errors that can occur when configfs exposes kernel-managed attribute nodes."""
 
-CONFIGFS_RMDIR_IGNORED_ERRNOS = {errno.EBUSY, errno.ENOTEMPTY}
+CONFIGFS_RMDIR_IGNORED_ERRNOS = {errno.EBUSY, errno.ENOTEMPTY, errno.EPERM}
 """Directory removal errors tolerated while tearing down configfs gadget trees."""
 
 
@@ -94,8 +94,9 @@ def _remove_gadget_tree(gadget_root: Path) -> None:
 
     _safe_write_text(gadget_root / "UDC", "\n")
 
-    for symlink in sorted(gadget_root.glob("configs/**/hid.usb*"), reverse=True):
-        _safe_unlink(symlink)
+    for symlink in gadget_root.glob("configs/**/*"):
+        if symlink.is_symlink():
+            _safe_unlink(symlink)
 
     for file_path in sorted(gadget_root.rglob("*"), reverse=True):
         if file_path.is_symlink():
@@ -138,8 +139,24 @@ def _maybe_write_wakeup_on_write(device_root: Path, enabled: bool) -> None:
     _write_text(wakeup_path, "1" if enabled else "0")
 
 
-def rebuild_gadget(layout: GadgetLayout) -> tuple[GadgetHidDevice, ...]:
+def teardown_gadget() -> None:
+    """Remove the gadget owned by the runtime."""
     _teardown_existing_gadget()
+    if USB_GADGET_ROOT.exists():
+        raise RuntimeError(f"Could not remove owned USB gadget: {USB_GADGET_ROOT}")
+    usb_hid.devices = []
+
+
+def rebuild_gadget(layout: GadgetLayout) -> tuple[GadgetHidDevice, ...]:
+    teardown_gadget()
+    try:
+        return _build_gadget(layout)
+    except BaseException:
+        teardown_gadget()
+        raise
+
+
+def _build_gadget(layout: GadgetLayout) -> tuple[GadgetHidDevice, ...]:
 
     function_root = USB_GADGET_ROOT / "functions"
     config_root = USB_GADGET_ROOT / "configs" / USB_CFG_DIR_NAME
@@ -152,9 +169,10 @@ def rebuild_gadget(layout: GadgetLayout) -> tuple[GadgetHidDevice, ...]:
 
     _write_text(USB_GADGET_ROOT / "bcdDevice", layout.bcd_device)
     _write_text(USB_GADGET_ROOT / "bcdUSB", USB_SPEC_VERSION_BCD)
-    _write_text(USB_GADGET_ROOT / "bDeviceClass", USB_DEV_CLASS_PER_INTERFACE)
-    _write_text(USB_GADGET_ROOT / "bDeviceProtocol", USB_DEV_PROTOCOL_NONE)
-    _write_text(USB_GADGET_ROOT / "bDeviceSubClass", USB_DEV_SUBCLASS_NONE)
+    # UAC2 uses interface association descriptors for its streaming interfaces.
+    _write_text(USB_GADGET_ROOT / "bDeviceClass", "0xef" if layout.uac2 else USB_DEV_CLASS_PER_INTERFACE)
+    _write_text(USB_GADGET_ROOT / "bDeviceProtocol", "0x01" if layout.uac2 else USB_DEV_PROTOCOL_NONE)
+    _write_text(USB_GADGET_ROOT / "bDeviceSubClass", "0x02" if layout.uac2 else USB_DEV_SUBCLASS_NONE)
     _write_text(USB_GADGET_ROOT / "bMaxPacketSize0", USB_EP0_MAX_PACKET_SIZE_BYTES)
     _write_text(USB_GADGET_ROOT / "idProduct", usb_configfs_hex_u16(USB_GADGET_PID_COMBO))
     _write_text(USB_GADGET_ROOT / "idVendor", usb_configfs_hex_u16(USB_GADGET_VID_LINUX))
@@ -178,6 +196,22 @@ def rebuild_gadget(layout: GadgetLayout) -> tuple[GadgetHidDevice, ...]:
         (device_root / "report_desc").write_bytes(bytes(device.descriptor))
         _maybe_write_wakeup_on_write(device_root, device.wakeup_on_write)
         (config_root / f"hid.usb{device.function_index}").symlink_to(device_root)
+
+    if layout.uac2:
+        audio_root = function_root / "uac2.usb0"
+        audio_root.mkdir()
+        # Directions are from the Pi ALSA perspective. Capture receives host
+        # playback; playback sends audio to the host microphone.
+        for attribute, value in {
+            "c_chmask": "1",
+            "p_chmask": "3",
+            "c_srate": "48000",
+            "p_srate": "48000",
+            "c_ssize": "2",
+            "p_ssize": "2",
+        }.items():
+            _write_text(audio_root / attribute, value)
+        (config_root / audio_root.name).symlink_to(audio_root)
 
     _write_text(USB_GADGET_ROOT / "UDC", resolve_single_udc_name())
 

@@ -24,3 +24,7 @@ class ParseArgsTest(unittest.TestCase):
         args = parse_args(["--version"])
 
         self.assertTrue(args.version)
+
+    def test_uac2_is_opt_in(self) -> None:
+        self.assertFalse(parse_args(["--auto"]).uac2)
+        self.assertTrue(parse_args(["--auto", "--uac2"]).uac2)

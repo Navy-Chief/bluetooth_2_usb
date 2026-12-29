@@ -14,6 +14,7 @@ class RuntimeConfig:
     grab: bool
     shortcut: tuple[str, ...]
     debug: bool
+    uac2: bool = False
 
 
 def runtime_config_from_args(args: Arguments) -> RuntimeConfig:
@@ -23,4 +24,5 @@ def runtime_config_from_args(args: Arguments) -> RuntimeConfig:
         grab=args.grab,
         shortcut=tuple(args.shortcut or ()),
         debug=args.debug,
+        uac2=args.uac2,
     )

@@ -46,17 +46,19 @@ class Runtime:
         relay_gate = RelayGate()
         identity = load_or_create_usb_identity()
         logger.info("Using USB gadget identity: product=%r serial=%r", identity.product_name, identity.serial_number)
-        hid_gadgets = HidGadgets(identity)
-        await hid_gadgets.enable()
-
-        shortcut_toggler = self._build_shortcut_toggler(relay_gate)
-        self._event_source = RuntimeEventSource(self._events)
-
-        handlers = self._install_signal_handlers()
+        hid_gadgets = HidGadgets(identity, uac2=self._config.uac2)
         try:
-            await self._run_tasks(self._event_source, hid_gadgets, relay_gate, shortcut_toggler)
+            await hid_gadgets.enable()
+            shortcut_toggler = self._build_shortcut_toggler(relay_gate)
+            self._event_source = RuntimeEventSource(self._events)
+
+            handlers = self._install_signal_handlers()
+            try:
+                await self._run_tasks(self._event_source, hid_gadgets, relay_gate, shortcut_toggler)
+            finally:
+                self._restore_signal_handlers(handlers)
         finally:
-            self._restore_signal_handlers(handlers)
+            hid_gadgets.disable()
 
     def _build_supervisor(
         self,

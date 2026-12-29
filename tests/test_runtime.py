@@ -2,7 +2,7 @@ import asyncio
 import signal
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from bluetooth_2_usb.runtime.app import Runtime, handled_shutdown_signals
 from bluetooth_2_usb.runtime.config import runtime_config_from_args
@@ -15,19 +15,27 @@ RUNTIME_APP_SIGNAL = "bluetooth_2_usb.runtime.app.signal"
 class RuntimeConfigTest(unittest.TestCase):
     def test_runtime_config_from_args_normalizes_mutable_cli_values(self) -> None:
         args = SimpleNamespace(
-            auto=True, debug=False, devices=["/dev/input/event7"], grab=True, shortcut=["KEY_LEFTCTRL", "KEY_F12"]
+            auto=True,
+            debug=False,
+            uac2=True,
+            devices=["/dev/input/event7"],
+            grab=True,
+            shortcut=["KEY_LEFTCTRL", "KEY_F12"],
         )
 
         config = runtime_config_from_args(args)
 
         self.assertEqual(config.devices, ("/dev/input/event7",))
         self.assertEqual(config.shortcut, ("KEY_LEFTCTRL", "KEY_F12"))
+        self.assertTrue(config.uac2)
 
 
 class RuntimeSignalTest(unittest.IsolatedAsyncioTestCase):
     def _runtime(self) -> Runtime:
         return Runtime(
-            runtime_config_from_args(SimpleNamespace(auto=False, debug=False, devices=[], grab=False, shortcut=[]))
+            runtime_config_from_args(
+                SimpleNamespace(auto=False, debug=False, uac2=False, devices=[], grab=False, shortcut=[])
+            )
         )
 
     async def test_signal_handlers_request_runtime_shutdown(self) -> None:
@@ -124,6 +132,7 @@ class RuntimeSignalTest(unittest.IsolatedAsyncioTestCase):
     async def test_runtime_awaits_hid_gadget_enable_before_starting_tasks(self) -> None:
         runtime = self._runtime()
         hid_gadgets = AsyncMock()
+        hid_gadgets.disable = Mock()
         observed = {}
 
         class CompletingEventSource:
@@ -148,6 +157,7 @@ class RuntimeSignalTest(unittest.IsolatedAsyncioTestCase):
             await runtime.run()
 
         hid_gadgets.enable.assert_awaited_once_with()
+        hid_gadgets.disable.assert_called_once_with()
         self.assertIs(observed["hid_gadgets"], hid_gadgets)
 
     async def test_runtime_builds_supervisor_inside_root_task_group(self) -> None:

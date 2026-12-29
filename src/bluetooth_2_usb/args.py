@@ -84,6 +84,9 @@ class CustomArgumentParser(argparse.ArgumentParser):
             ),
         )
         self.add_argument(
+            "--uac2", action="store_true", help="Expose USB Audio Class 2 playback and capture alongside HID."
+        )
+        self.add_argument(
             "--grab",
             "-g",
             action="store_true",
@@ -155,6 +158,7 @@ class Arguments:
     version: bool
     validate_env: bool
     output: str
+    uac2: bool = False
 
     def __str__(self) -> str:
         return ", ".join(f"{field.name}={getattr(self, field.name)}" for field in fields(self))
@@ -186,4 +190,5 @@ def parse_args(argv: list[str] | None = None) -> Arguments:
         version=args.version,
         validate_env=args.validate_env,
         output=args.output,
+        uac2=args.uac2,
     )
