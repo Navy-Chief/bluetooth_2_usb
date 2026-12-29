@@ -203,6 +203,7 @@ def _build_gadget(layout: GadgetLayout) -> tuple[GadgetHidDevice, ...]:
         # Directions are from the Pi ALSA perspective. Capture receives host
         # playback; playback sends audio to the host microphone.
         for attribute, value in {
+            "function_name": "USB Headset",
             "c_chmask": "1",
             "p_chmask": "3",
             "c_srate": "48000",

@@ -489,6 +489,7 @@ class HidGadgetsLayoutTest(unittest.IsolatedAsyncioTestCase):
             ):
                 rebuild_gadget(layout)
                 audio = root / "functions/uac2.usb0"
+                self.assertEqual((audio / "function_name").read_text().strip(), "USB Headset")
                 self.assertEqual((audio / "c_chmask").read_text().strip(), "1")
                 self.assertEqual((audio / "p_chmask").read_text().strip(), "3")
                 for attribute in ("c_srate", "p_srate"):

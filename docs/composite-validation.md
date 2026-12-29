@@ -44,7 +44,7 @@ Direct source-checkout `--validate-env` passed.
 
 ## Host-visible USB device
 
-Validated using Windows PowerShell Get-PnpDevice and DriverProvider /
+Initial functional-validation device names were verified using Windows PowerShell Get-PnpDevice and DriverProvider /
 BusReportedDeviceDesc properties, filtered to VID 1D6B, PID 0104 and the
 corresponding audio endpoints.
 
@@ -61,6 +61,16 @@ corresponding audio endpoints.
 
 The HID-only re-enumeration contained the parent and HID entries, without
 the Source/Sink entries. No other USB functions were observed.
+
+Following the initial functional-validation commit, the owner approved the
+generic USB Headset audio label. The audio variant's device revision was
+advanced to 0x0207 and serial suffix to -headset to obtain a fresh Windows
+instance. The 10:52 short enumeration verified UDC configured, live
+`function_name = USB Headset`, Windows MEDIA USB Headset and Speakers (USB
+Headset) / Microphone (USB Headset), all reporting OK. The operator confirmed
+the new names and the short runtime exited 0, leaving an empty ConfigFS root.
+The HID descriptors and audio stream parameters were unchanged. The earlier
+five-minute functional test used the Source/Sink label.
 
 ## Resource measurements
 

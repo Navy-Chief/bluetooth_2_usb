@@ -4,7 +4,9 @@ The optional `--uac2` runtime flag adds one USB Audio Class 2 function to
 the existing keyboard, mouse, and consumer-control configuration. HID-only
 mode remains the default. The audio variant uses the existing VID/PID with a
 distinct serial suffix and device revision so Windows can enumerate a fresh
-device instance. No persistent service changes are required for this test.
+device instance. The shared UAC2 function name is USB Headset, appearing in
+Windows as Speakers (USB Headset) and Microphone (USB Headset). No persistent
+service changes are required for this test.
 
 ## Start the gadget
 
@@ -65,7 +67,7 @@ PYTHONPATH=src ~/.venvs/bluetooth_2_usb/bin/python -m bluetooth_2_usb.audio \
 During the Pi 4 lab validation the headset rendered a direct CVSD diagnostic
 tone after a silent mSBC direct-render test. Disconnect any direct Windows
 Bluetooth connection to the headset before testing the USB bridge. In Windows
-select the USB speakers and microphone named Source/Sink. A separate headset
+select the USB speakers and microphone named USB Headset. A separate headset
 endpoint can bypass the Pi.
 For manual diagnosis only, the corresponding transient commands are:
 
