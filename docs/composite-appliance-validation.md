@@ -159,3 +159,29 @@ underrun was logged at stream startup. The owner confirmed audible tone,
 normal keyboard and mouse operation and responsive microphone meter.
 Final managed smoke test passed; both services active with zero restarts.
 Left B2U_UAC2=1 as the operating configuration.
+
+## Consolidated commented configuration
+
+2026-12-29, implementation 1d533fc1d2ceb924f4ae5162c025a1792daff60e.
+476 unit tests passed in 15.846 seconds; Black, Ruff, yamllint and
+git diff --check passed. Built and installed the committed wheel offline.
+All 24 wheelhouse hashes and pip check passed. Backed up both original
+environment files and the previous audio unit and project wheel.
+
+Migrated the separate audio environment into the main commented
+/etc/default/bluetooth_2_usb file, comparing every parsed setting against
+the two original files and confirming all values were preserved. Archived
+the old audio file under the previous revision's rollback directory and
+verified that systemd reads only the consolidated environment file.
+The updated configuration uses documented sections for HID, headset
+audio, shared USB identity and diagnostics; canonicalization preserves
+comments and existing key order.
+
+Windows retained all ten healthy entries. Both services were active
+with zero restarts and the managed smoke test passed. The audio
+supervisor recovered from an initial microphone-path underrun and
+a transient PipeWire dump timeout; both mSBC routes resumed without
+a systemd restart. A 15-second Windows duplex test completed 720,000
+frames in each direction, with one render-start underrun logged.
+The owner confirmed all peripherals worked as expected. Audio is
+left enabled and paired addresses remain in the local configuration.
