@@ -78,7 +78,7 @@ B2U_DEVICES='AA:BB:CC:DD:EE:01,AA:BB:CC:DD:EE:02'
 B2U_GRAB=false
 B2U_SHORTCUT=
 B2U_DEBUG=false
-B2U_UAC2=true
+B2U_UAC2=1
 B2U_USB_VID=0x1d6b
 B2U_USB_PID=0x0104
 B2U_USB_MANUFACTURER=quaxalber
@@ -169,14 +169,20 @@ needed. Run a deliberate playback/capture check to verify actual audio flow.
 
 ## Reversible rollback
 
-For HID-only operation stop and disable the separate audio instance before
-changing B2U_UAC2 to false and restarting the gadget service.
+For HID-only operation edit /etc/default/bluetooth_2_usb and set
+B2U_UAC2=0. Validate and restart the gadget service:
 
 ~~~bash
-sudo systemctl disable --now "bluetooth_2_usb_audio@${AUDIO_UID}.service"
-# Edit /etc/default/bluetooth_2_usb to set B2U_UAC2=false.
+sudo /opt/bluetooth_2_usb/venv/bin/python -m bluetooth_2_usb.service_settings --check
 sudo systemctl restart bluetooth_2_usb.service
 ~~~
+
+The companion audio unit remains enabled for future use, but its startup
+condition skips the audio supervisor when B2U_UAC2=0. No UAC2 function or
+USB headset endpoints are presented to the host. To restore audio, set
+B2U_UAC2=1 and repeat the validation and restart. The companion unit
+starts automatically if it has been installed and enabled. Existing true/false
+values continue to be accepted.
 
 For complete manual rollback, disable and stop both units, remove the
 explicitly installed audio template and audio environment configuration,

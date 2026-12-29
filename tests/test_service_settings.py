@@ -262,7 +262,7 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_GRAB=true",
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
-                        "B2U_UAC2=false",
+                        "B2U_UAC2=0",
                         "B2U_USB_VID=0x1d6b",
                         "B2U_USB_PID=0x0104",
                         "B2U_USB_MANUFACTURER=quaxalber",
@@ -283,7 +283,7 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_GRAB=true",
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
-                        "B2U_UAC2=false",
+                        "B2U_UAC2=0",
                         "B2U_USB_VID=0x1d6b",
                         "B2U_USB_PID=0x0104",
                         "B2U_USB_MANUFACTURER=quaxalber",
@@ -350,7 +350,7 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_GRAB=true",
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
-                        "B2U_UAC2=false",
+                        "B2U_UAC2=0",
                         "B2U_USB_VID=0x1d6b",
                         "B2U_USB_PID=0x0104",
                         "B2U_USB_MANUFACTURER=quaxalber",
@@ -396,3 +396,19 @@ class ServiceSettingsTest(unittest.TestCase):
                     env_file.write_text(assignment + "\n", encoding="utf-8")
                     with self.assertRaises(ServiceSettingsError):
                         load_service_settings(env_file)
+
+    def test_audio_switch_controls_runtime_and_service_condition(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env_file = Path(tmpdir) / "bluetooth_2_usb"
+            with patch.object(service_settings, "DEFAULT_ENV_FILE", env_file):
+                self.assertEqual(service_settings.main(["--audio-enabled"]), 1)
+                for value, expected in (("1", 0), ("0", 1), ("true", 0), ("false", 1)):
+                    with self.subTest(value=value):
+                        env_file.write_text(f"B2U_UAC2={value}\n", encoding="utf-8")
+                        self.assertEqual(service_settings.main(["--audio-enabled"]), expected)
+                        settings = load_service_settings(env_file)
+                        self.assertEqual("--uac2" in build_runtime_argv(settings), expected == 0)
+                        canonicalize_service_settings_bools(env_file)
+                        self.assertIn(f"B2U_UAC2={1 if expected == 0 else 0}\n", env_file.read_text())
+                env_file.write_text("B2U_UAC2=invalid\n", encoding="utf-8")
+                self.assertEqual(service_settings.main(["--audio-enabled"]), 255)

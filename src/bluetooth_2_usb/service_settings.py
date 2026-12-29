@@ -98,7 +98,7 @@ def _canonical_value_for_key(key: str, settings: ServiceSettings) -> str:
     if key == "B2U_DEBUG":
         return _canonical_bool(settings.debug)
     if key == "B2U_UAC2":
-        return _canonical_bool(settings.uac2)
+        return "1" if settings.uac2 else "0"
     if key == "B2U_USB_VID":
         return usb_configfs_hex_u16(settings.usb_vid)
     if key == "B2U_USB_PID":
@@ -325,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Inspect bluetooth_2_usb service settings.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--check", action="store_true", help="Validate the settings file.")
+    group.add_argument("--audio-enabled", action="store_true", help="Exit successfully only when USB audio is enabled.")
     group.add_argument(
         "--print-shell-command", action="store_true", help="Print a shell-quoted command for the configured runtime."
     )
@@ -348,10 +349,12 @@ def main(argv: list[str] | None = None) -> int:
             canonicalize_service_settings_bools(DEFAULT_ENV_FILE)
             return 0
         settings = load_service_settings(DEFAULT_ENV_FILE)
-    except ServiceSettingsError as exc:
+    except (ServiceSettingsError, OSError) as exc:
         print(exc, file=sys.stderr)
-        return 1
+        return 255 if args.audio_enabled else 1
 
+    if args.audio_enabled:
+        return 0 if settings.uac2 else 1
     if args.check:
         return 0
     if args.print_shell_command:

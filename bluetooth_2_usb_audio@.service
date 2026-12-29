@@ -12,7 +12,8 @@ Environment=PYTHONUNBUFFERED=1
 Environment=XDG_RUNTIME_DIR=/run/user/%i
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%i/bus
 Environment=B2U_AUDIO_PROFILE=headset-head-unit
-EnvironmentFile=/etc/default/bluetooth_2_usb_audio
+EnvironmentFile=-/etc/default/bluetooth_2_usb_audio
+ExecCondition=/opt/bluetooth_2_usb/venv/bin/python -m bluetooth_2_usb.service_settings --audio-enabled
 ExecStart=/opt/bluetooth_2_usb/venv/bin/python -m bluetooth_2_usb.audio --headset ${B2U_HEADSET_ADDRESS} --profile ${B2U_AUDIO_PROFILE} --connect
 Restart=on-failure
 RestartSec=2s
