@@ -166,3 +166,6 @@ services. The existing boot and pairing configuration remains in place.
 The lab has Wi-Fi disabled by design. Avoid using broad auto-discovery,
 legacy g_audio, unrelated gadget functions or the managed debug capture
 workflow while real input activity is present.
+
+See [Phase 5 validation](composite-appliance-validation.md) for the tested
+deployment revision, firmware, package inventory and acceptance results.

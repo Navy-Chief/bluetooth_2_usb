@@ -29,8 +29,8 @@ PipeWire audio routing. Appliance deployment and release acceptance are pending.
 | T06 | Pass for format, codec, counters and resources | USB S16_LE 48 kHz, mono host playback and stereo host mic; HFP CVSD S16_LE mono 8 kHz, PipeWire resamples. One startup error count on mic loopback remained at 1 during observed load; other relevant nodes 0. Independent end-to-end latency and long-term clock drift measurements pending. |
 | T07 | Pass | All three devices reconnected after power cycle/wake; HID event paths reallocated and relay reactivated. Audio supervisor reselected CVSD and restarted both routes. Controlled UDC software unbind/rebind restored native Windows device entries; both PCM directions advanced and operator reconfirmed all devices. |
 | T08 | Pass | Audio supervisor and composite runtime both exited 0. Owned ConfigFS tree removed; UDC not attached; UAC2 ALSA card and owned loopbacks disappeared; three Bluetooth connections preserved. A subsequent HID-only session enumerated original interfaces and exited 0 with an empty gadget root. |
-| T09 | Pending | Unattended startup is future appliance deployment work. |
-| T10 | Pending | Fresh installation, service config and rollback reproducibility are future appliance deployment work. |
+| T09 | Pass | Managed unattended startup, ordered stop/restart, Windows enumeration and concurrent physical acceptance passed. See [appliance validation](composite-appliance-validation.md). |
+| T10 | Pass (existing Pi) | Exact pinned wheels, offline installation and HID-only rollback verified. Fresh-image installation not run. See [appliance validation](composite-appliance-validation.md). |
 
 The upstream managed-service smoketest was run on the manual setup and
 returned exit 1. It verified the expected peripheral overlay, ConfigFS, UDC,
