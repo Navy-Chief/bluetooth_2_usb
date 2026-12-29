@@ -288,12 +288,23 @@ class SmokeTest:
     def _check_modules(self, token: str, required: list[str]) -> None:
         normalized = f",{token.removeprefix('modules-load=')},"
         missing = [module for module in required if f",{module}," not in normalized]
+        if not missing:
+            self.pass_probe(f"cmdline.txt contains required modules-load ({token or '<missing>'})")
+            return
+
+        # systemd-modules-load accepts both the kernel command line and its
+        # merged configuration directory. Preserve a working alternative.
+        status, config = self._capture(["systemd-analyze", "cat-config", "modules-load.d"])
+        if status == 0:
+            configured = {line.strip() for line in config.splitlines() if line.strip() and not line.startswith("#")}
+            missing = [module for module in missing if module not in configured]
         if missing:
             self.warn_fail(
-                f"cmdline.txt is missing required modules ({','.join(required)}); current value: {token or '<missing>'}"
+                f"Boot module configuration is missing required modules ({','.join(missing)}); "
+                f"cmdline value: {token or '<missing>'}"
             )
         else:
-            self.pass_probe(f"cmdline.txt contains required modules-load ({token or '<missing>'})")
+            self.pass_probe("Required modules are configured by cmdline and/or systemd modules-load.d")
 
     def _check_overlay_runtime(self, overlay: str, root_overlay_active: str, post_reboot: bool) -> None:
         if overlay in {"enabled", "disabled"}:

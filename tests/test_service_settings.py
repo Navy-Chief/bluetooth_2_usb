@@ -262,6 +262,7 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_GRAB=true",
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
+                        "B2U_UAC2=false",
                     ]
                 )
                 + "\n",
@@ -272,7 +273,14 @@ class ServiceSettingsTest(unittest.TestCase):
             env_file = Path(tmpdir) / "bluetooth_2_usb"
             env_file.write_text(
                 "\n".join(
-                    ["B2U_AUTO=true", "B2U_DEVICES=", "B2U_GRAB=true", "B2U_SHORTCUT=CTRL+SHIFT+F12", "B2U_DEBUG=false"]
+                    [
+                        "B2U_AUTO=true",
+                        "B2U_DEVICES=",
+                        "B2U_GRAB=true",
+                        "B2U_SHORTCUT=CTRL+SHIFT+F12",
+                        "B2U_DEBUG=false",
+                        "B2U_UAC2=false",
+                    ]
                 )
                 + "\n",
                 encoding="utf-8",
@@ -328,7 +336,23 @@ class ServiceSettingsTest(unittest.TestCase):
             self.assertEqual(
                 env_file.read_text(encoding="utf-8"),
                 "\n".join(
-                    ["B2U_AUTO=true", "B2U_DEVICES=", "B2U_GRAB=true", "B2U_SHORTCUT=CTRL+SHIFT+F12", "B2U_DEBUG=false"]
+                    [
+                        "B2U_AUTO=true",
+                        "B2U_DEVICES=",
+                        "B2U_GRAB=true",
+                        "B2U_SHORTCUT=CTRL+SHIFT+F12",
+                        "B2U_DEBUG=false",
+                        "B2U_UAC2=false",
+                    ]
                 )
                 + "\n",
             )
+
+    def test_optional_uac2_setting_defaults_off_and_builds_runtime_flag(self) -> None:
+        self.assertNotIn("--uac2", build_runtime_argv(ServiceSettings()))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env_file = Path(tmpdir) / "bluetooth_2_usb"
+            env_file.write_text("B2U_UAC2=true\n", encoding="utf-8")
+            settings = load_service_settings(env_file)
+            self.assertTrue(settings.uac2)
+            self.assertIn("--uac2", build_runtime_argv(settings))

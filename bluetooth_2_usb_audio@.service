@@ -1,0 +1,25 @@
+[Unit]
+Description=Bluetooth-2-USB headset audio (UID %i)
+Requires=bluetooth_2_usb.service user@%i.service
+After=bluetooth_2_usb.service user@%i.service
+PartOf=bluetooth_2_usb.service
+
+[Service]
+Type=simple
+User=%i
+WorkingDirectory=/opt/bluetooth_2_usb
+Environment=PYTHONUNBUFFERED=1
+Environment=XDG_RUNTIME_DIR=/run/user/%i
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%i/bus
+Environment=B2U_AUDIO_PROFILE=headset-head-unit
+EnvironmentFile=/etc/default/bluetooth_2_usb_audio
+ExecStart=/opt/bluetooth_2_usb/venv/bin/python -m bluetooth_2_usb.audio --headset ${B2U_HEADSET_ADDRESS} --profile ${B2U_AUDIO_PROFILE} --connect
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=15s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=bluetooth_2_usb.service

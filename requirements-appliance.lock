@@ -1,0 +1,24 @@
+# Tested Raspberry Pi OS Trixie ARM64 / Python 3.13 runtime stack.
+Adafruit-Blinka @ git+https://github.com/quaxalber/Adafruit_Blinka.git@aa687e03ec98a6a647e546e4180ece8f0c87e4e9
+Adafruit-Blinka-Raspberry-Pi5-Neopixel==1.0.0rc2
+adafruit-circuitpython-hid @ git+https://github.com/quaxalber/Adafruit_CircuitPython_HID.git@caa13cd57e8e2f1248ba3c2be8299a6d2cc50e03
+adafruit-circuitpython-typing==1.2.0
+Adafruit-PlatformDetect==3.88.0
+Adafruit-PureIO==1.1.11
+binho-host-adapter==0.1.6
+evdev==1.9.3
+markdown-it-py==4.4.0
+mdurl==0.1.2
+packaging==26.4
+pip==26.3.1
+pyftdi==0.57.1
+Pygments==2.21.1
+pyserial==3.5
+pyudev==0.24.4
+pyusb==1.3.1
+rich==14.1.0
+RPi.GPIO==0.7.1
+rpi_ws281x==5.0.0
+setuptools==84.2.1
+sysv_ipc==1.2.0
+wheel==0.48.0

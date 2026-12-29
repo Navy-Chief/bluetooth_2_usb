@@ -114,6 +114,18 @@ class OpsDiagnosticsTest(unittest.TestCase):
 
         return checked_modules
 
+    def test_modules_load_directory_satisfies_boot_module_check(self) -> None:
+        smoke = SmokeTest(verbose=False, allow_non_pi=False)
+        with patch.object(smoke, "_capture", return_value=(0, "# modules-load.d\nlibcomposite\n")):
+            smoke._check_modules("", ["libcomposite"])
+        self.assertEqual(smoke.exit_code, 0)
+
+    def test_missing_boot_module_is_a_failure(self) -> None:
+        smoke = SmokeTest(verbose=False, allow_non_pi=False)
+        with patch.object(smoke, "_capture", return_value=(0, "# modules-load.d\nzram\n")):
+            smoke._check_modules("", ["libcomposite"])
+        self.assertEqual(smoke.exit_code, 1)
+
     def test_smoketest_records_structured_probe_results(self) -> None:
         smoke = SmokeTest(verbose=False, allow_non_pi=False)
 

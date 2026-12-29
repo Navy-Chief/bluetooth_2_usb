@@ -10,8 +10,8 @@ from pathlib import Path
 from .inputs.filter import parse_devices
 
 DEFAULT_ENV_FILE = Path("/etc/default/bluetooth_2_usb")
-BOOL_KEYS = {"B2U_AUTO", "B2U_GRAB", "B2U_DEBUG"}
-RUNTIME_ENV_KEY_ORDER = ("B2U_AUTO", "B2U_DEVICES", "B2U_GRAB", "B2U_SHORTCUT", "B2U_DEBUG")
+BOOL_KEYS = {"B2U_AUTO", "B2U_GRAB", "B2U_DEBUG", "B2U_UAC2"}
+RUNTIME_ENV_KEY_ORDER = ("B2U_AUTO", "B2U_DEVICES", "B2U_GRAB", "B2U_SHORTCUT", "B2U_DEBUG", "B2U_UAC2")
 ALLOWED_KEYS = BOOL_KEYS | {"B2U_SHORTCUT", "B2U_DEVICES"}
 
 
@@ -26,6 +26,7 @@ class ServiceSettings:
     grab: bool = True
     shortcut: str = "CTRL+SHIFT+F12"
     debug: bool = False
+    uac2: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -83,6 +84,8 @@ def _canonical_value_for_key(key: str, settings: ServiceSettings) -> str:
         return _quote_if_needed(settings.shortcut)
     if key == "B2U_DEBUG":
         return _canonical_bool(settings.debug)
+    if key == "B2U_UAC2":
+        return _canonical_bool(settings.uac2)
     raise ServiceSettingsError(f"Unexpected runtime settings key: {key!r}")
 
 
@@ -113,6 +116,8 @@ def load_service_settings(env_file: Path = DEFAULT_ENV_FILE) -> ServiceSettings:
             settings.shortcut = value
         elif key == "B2U_DEBUG":
             settings.debug = _parse_bool(value, key)
+        elif key == "B2U_UAC2":
+            settings.uac2 = _parse_bool(value, key)
         elif key == "B2U_DEVICES":
             settings.devices = _parse_devices(value)
 
@@ -256,6 +261,8 @@ def build_runtime_argv(settings: ServiceSettings, *, append_debug: bool = False)
         argv.append("--grab")
     if settings.shortcut:
         argv.extend(["--shortcut", settings.shortcut])
+    if settings.uac2:
+        argv.append("--uac2")
     if settings.debug or append_debug:
         argv.append("--debug")
     return argv

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 POLL_SECONDS = 2
 PROFILE_RETRY_SECONDS = 10
 PROFILE_SETTLE_SECONDS = 0.25
+CONNECT_RETRY_SECONDS = 25
 USB_CARD_NAME = "UAC2_Gadget"
 USB_PCM = "hw:CARD=UAC2Gadget,DEV=0"
 USB_CTL = "hw:CARD=UAC2Gadget"
@@ -188,10 +189,27 @@ def _stop_loopbacks(children: list[subprocess.Popen]) -> None:
     children.clear()
 
 
-def run_audio_bridge(address: str, profile: str) -> None:
+def connect_paired_headset(address: str) -> None:
+    """Request a connection only to the explicitly paired and trusted headset."""
+    result = subprocess.run(["bluetoothctl", "info", address], capture_output=True, text=True, timeout=5, check=False)
+    if result.returncode:
+        return
+    properties = {line.strip() for line in result.stdout.splitlines()}
+    if not {"Paired: yes", "Trusted: yes", "Connected: no"}.issubset(properties):
+        return
+    print("Requesting connection to configured paired headset", flush=True)
+    result = subprocess.run(
+        ["bluetoothctl", "--timeout", "10", "connect", address], capture_output=True, text=True, timeout=15, check=False
+    )
+    if result.returncode:
+        print(f"Headset connection request failed (exit {result.returncode}); will retry", flush=True)
+
+
+def run_audio_bridge(address: str, profile: str, *, connect: bool = False) -> None:
     children: list[subprocess.Popen] = []
     active_routes: tuple[tuple[AudioNode, AudioNode], ...] = ()
     status = None
+    last_connect_attempt: float | None = None
     profile_request: tuple[tuple[int, object], float] | None = None
     try:
         while True:
@@ -203,7 +221,14 @@ def run_audio_bridge(address: str, profile: str) -> None:
                 if device is None:
                     profile_request = None
                     message = "Waiting for paired headset"
+                    now = time.monotonic()
+                    if connect and (
+                        last_connect_attempt is None or now - last_connect_attempt >= CONNECT_RETRY_SECONDS
+                    ):
+                        last_connect_attempt = now
+                        connect_paired_headset(address)
                 elif current_profile(device) != profile:
+                    last_connect_attempt = None
                     _stop_loopbacks(children)
                     index = profile_index(device, profile)
                     if index is None:
@@ -225,6 +250,7 @@ def run_audio_bridge(address: str, profile: str) -> None:
                         else:
                             message = f"Waiting for headset profile {profile}"
                 else:
+                    last_connect_attempt = None
                     profile_request = None
                     routes = resolve_routes(objects, device)
                     message = "Audio endpoints ready" if routes else "Waiting for USB and headset audio endpoints"
@@ -248,6 +274,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--headset", required=True, help="Paired Bluetooth headset address (AA:BB:CC:DD:EE:FF)")
     parser.add_argument("--profile", default=PROFILE_NAME, help="Exact PipeWire headset profile name (mSBC by default)")
+    parser.add_argument("--connect", action="store_true", help="Reconnect the configured paired and trusted headset")
     args = parser.parse_args()
     address = args.headset.upper()
     if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", address):
@@ -269,7 +296,7 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, request_stop)
     try:
-        run_audio_bridge(address, args.profile)
+        run_audio_bridge(address, args.profile, connect=args.connect)
     except KeyboardInterrupt:
         return 0
     return 0

@@ -1,10 +1,12 @@
 import json
 import unittest
+from subprocess import CompletedProcess
 from unittest.mock import Mock, patch
 
 from bluetooth_2_usb.audio import (
     AudioNode,
     adaptive_loopback_command,
+    connect_paired_headset,
     current_profile,
     headset_device,
     loopback_command,
@@ -173,3 +175,22 @@ class AudioRouteTest(unittest.TestCase):
             run_audio_bridge(HEADSET, "headset-head-unit")
         set_profile.assert_called_once_with(["wpctl", "set-profile", "7", "19"], check=True, timeout=5)
         self.assertEqual(start.call_count, 2)
+
+    def test_only_disconnected_paired_and_trusted_headset_is_connected(self):
+        with patch("bluetooth_2_usb.audio.subprocess.run") as command:
+            command.return_value = CompletedProcess([], 0, "\tPaired: yes\n\tTrusted: yes\n\tConnected: no\n", "")
+            connect_paired_headset(HEADSET)
+        self.assertEqual(command.call_count, 2)
+        self.assertEqual(command.call_args.args[0], ["bluetoothctl", "--timeout", "10", "connect", HEADSET])
+
+    def test_untrusted_or_already_connected_headset_is_not_connected(self):
+        for info in (
+            "Paired: yes\nTrusted: no\nConnected: no",
+            "Paired: yes\nTrusted: yes\nConnected: yes",
+            "Paired: no\nTrusted: yes\nConnected: no",
+        ):
+            with patch(
+                "bluetooth_2_usb.audio.subprocess.run", return_value=CompletedProcess([], 0, info, "")
+            ) as command:
+                connect_paired_headset(HEADSET)
+            command.assert_called_once()
