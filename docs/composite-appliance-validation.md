@@ -104,3 +104,30 @@ CVSD available as the documented fallback. The local development
 history and retained wheelhouse provide the reproducible deployment
 record. See [composite-appliance.md](composite-appliance.md) for the
 procedure.
+
+## Configurable USB identity follow-up
+
+2026-12-29, deployed implementation cb51ab976fa8da1a409f649b737d4a13b673b683.
+473 unit tests passed in 15.727 seconds from current source; Black, Ruff,
+yamllint and git diff --check passed. Built the committed project wheel and
+installed it offline alongside the existing pinned dependencies. All 24
+wheelhouse hashes and pip check passed. The previous wheel and environment
+file were retained in a revision-specific rollback directory.
+
+Set a reserved private-test VID/PID and neutral manufacturer/product strings
+in the appliance environment. The running ConfigFS descriptors matched the
+settings, all ten Windows device entries reported OK, and the old Linux
+Foundation hardware ID was absent from present devices. A scan of their
+Windows PnP properties found no explicit Linux, Raspberry Pi, or original
+manufacturer strings. Hardware identification by deeper USB protocol
+analysis is outside this validation.
+
+Both service instances restarted cleanly and remained enabled with zero
+restarts. The owner confirmed keyboard and mouse functionality, audible
+continuous playback, and responsive microphone meter. A 30-second duplex
+test explicitly targeted the newly enumerated USB Headset endpoints and
+completed 1,440,000 frames in both directions. The two USB PCM streams were
+running and both Bluetooth audio endpoints used mSBC. No underruns or
+controller hardware errors appeared during the test; the existing RTKit
+and non-root scheduler warnings remained. Final managed smoke test passed.
+The selected private test configuration remains local to the appliance.
