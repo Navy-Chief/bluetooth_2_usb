@@ -131,3 +131,31 @@ running and both Bluetooth audio endpoints used mSBC. No underruns or
 controller hardware errors appeared during the test; the existing RTKit
 and non-root scheduler warnings remained. Final managed smoke test passed.
 The selected private test configuration remains local to the appliance.
+
+## Numeric audio inclusion switch
+
+2026-12-29, implementation 16b79eb354c9f421c374ad3d535d870bfb00f61c.
+474 unit tests passed in 15.853 seconds. Black, Ruff, yamllint and
+git diff --check passed. Built and installed the committed wheel offline;
+pip check and all 24 wheelhouse hashes passed. Installed and verified the
+updated systemd audio template, preserving its prior unit, environment and
+project wheel in the revision-specific rollback directory.
+
+With B2U_UAC2=0, the main service remained active, the audio unit remained
+enabled but was skipped by ExecCondition, and its MainPID was zero.
+ConfigFS included exactly three HID functions, no UAC2 function existed,
+and the UAC2 ALSA card was absent. Windows enumerated seven present
+USB/HID entries with OK status and zero USB Headset media or audio
+endpoint entries. Managed smoke test passed.
+
+Changed only the environment setting to B2U_UAC2=1 and restarted the
+gadget service. Both units became active and remained enabled. Windows
+enumerated ten healthy entries, including all three audio entries.
+The audio watchdog recovered from a transient PipeWire dump timeout
+and an initial microphone-path underrun; both mSBC routes resumed
+automatically without a systemd service restart. A 15-second Windows
+duplex test completed 720,000 frames in each direction. One playback
+underrun was logged at stream startup. The owner confirmed audible tone,
+normal keyboard and mouse operation and responsive microphone meter.
+Final managed smoke test passed; both services active with zero restarts.
+Left B2U_UAC2=1 as the operating configuration.
