@@ -3,7 +3,15 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from bluetooth_2_usb.service_settings import canonicalize_service_settings_bools, normalize_service_settings_file
+from bluetooth_2_usb.service_settings import (
+    AUDIO_KEYS,
+    ServiceSettings,
+    _line_key,
+    canonicalize_service_settings_bools,
+    consolidate_audio_settings,
+    normalize_service_settings_file,
+    render_commented_settings,
+)
 
 from . import boot_config
 from .bluetooth import clear_bluetooth_rfkill_soft_blocks
@@ -16,18 +24,7 @@ from .readonly import (
     remove_persist_mount_unit,
 )
 
-DEFAULT_ENV_TEXT = """# Structured runtime configuration for bluetooth_2_usb.service.
-B2U_AUTO=true
-B2U_DEVICES=
-B2U_GRAB=true
-B2U_SHORTCUT=CTRL+SHIFT+F12
-B2U_DEBUG=false
-B2U_UAC2=0
-B2U_USB_VID=0x1d6b
-B2U_USB_PID=0x0104
-B2U_USB_MANUFACTURER=quaxalber
-B2U_USB_PRODUCT=
-"""
+DEFAULT_ENV_TEXT = render_commented_settings(ServiceSettings())
 
 
 def install_service_unit() -> None:
@@ -140,6 +137,11 @@ def install(*, recreate_venv: bool = False) -> None:
     install_service_unit()
     write_default_env_file()
     normalize_service_settings_file(PATHS.env_file)
+    legacy_audio = PATHS.env_file.with_name(f"{PATHS.env_file.name}_audio")
+    if legacy_audio.exists() and PATHS.env_file.exists():
+        existing_keys = {_line_key(line) for line in PATHS.env_file.read_text(encoding="utf-8").splitlines()}
+        if any(key not in existing_keys for key in AUDIO_KEYS):
+            consolidate_audio_settings(PATHS.env_file)
     canonicalize_service_settings_bools(PATHS.env_file)
     run([PATHS.venv_python, "-m", "bluetooth_2_usb.service_settings", "--check"], capture=True)
     install_cli_links()

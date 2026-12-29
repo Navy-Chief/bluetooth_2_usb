@@ -79,6 +79,8 @@ B2U_GRAB=false
 B2U_SHORTCUT=
 B2U_DEBUG=false
 B2U_UAC2=1
+B2U_HEADSET_ADDRESS=AA:BB:CC:DD:EE:03
+B2U_AUDIO_PROFILE=headset-head-unit
 B2U_USB_VID=0x1d6b
 B2U_USB_PID=0x0104
 B2U_USB_MANUFACTURER=quaxalber
@@ -115,7 +117,7 @@ device selection and appropriate host permissions.
 
 Use the dedicated user who owns the paired headset's working PipeWire and
 WirePlumber session. Determine the numeric UID with id -u. Edit
-/etc/default/bluetooth_2_usb_audio with the exact paired, trusted headset
+/etc/default/bluetooth_2_usb with the exact paired, trusted headset
 address and selected profile:
 
 ~~~ini
@@ -124,7 +126,19 @@ B2U_AUDIO_PROFILE=headset-head-unit
 ~~~
 
 The profile above selects mSBC and the verified adaptive ALSA hybrid path.
-The explicit CVSD fallback uses headset-head-unit-cvsd.
+The explicit CVSD fallback uses headset-head-unit-cvsd. All settings now
+reside in the single commented /etc/default/bluetooth_2_usb file. For an
+existing installation with a separate audio environment file, back up both
+files and run the following using the updated installed venv before installing
+the updated audio template and reloading systemd. The command retains existing
+main-file settings and copies missing headset settings from the old file.
+
+~~~bash
+sudo /opt/bluetooth_2_usb/venv/bin/python -m bluetooth_2_usb.service_settings --consolidate-audio
+sudo /opt/bluetooth_2_usb/venv/bin/python -m bluetooth_2_usb.service_settings --check
+~~~
+
+After confirming the consolidated configuration, archive the old audio file.
 
 The audio instance runs as its numeric UID, requires that user's systemd
 manager, waits for gadget readiness and the headset's audio endpoints, and
@@ -185,7 +199,7 @@ starts automatically if it has been installed and enabled. Existing true/false
 values continue to be accepted.
 
 For complete manual rollback, disable and stop both units, remove the
-explicitly installed audio template and audio environment configuration,
+explicitly installed audio template,
 and use the upstream uninstall procedure for its managed service only after
 reviewing the documented uninstall flow. Retain the managed checkout,
 wheelhouse and development venv. Disable linger only if it was introduced

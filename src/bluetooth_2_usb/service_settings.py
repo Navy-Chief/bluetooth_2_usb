@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shlex
 import sys
 from dataclasses import asdict, dataclass, field
@@ -20,7 +21,18 @@ from .inputs.filter import parse_devices
 DEFAULT_ENV_FILE = Path("/etc/default/bluetooth_2_usb")
 BOOL_KEYS = {"B2U_AUTO", "B2U_GRAB", "B2U_DEBUG", "B2U_UAC2"}
 USB_KEYS = ("B2U_USB_VID", "B2U_USB_PID", "B2U_USB_MANUFACTURER", "B2U_USB_PRODUCT")
-RUNTIME_ENV_KEY_ORDER = ("B2U_AUTO", "B2U_DEVICES", "B2U_GRAB", "B2U_SHORTCUT", "B2U_DEBUG", "B2U_UAC2", *USB_KEYS)
+AUDIO_KEYS = ("B2U_HEADSET_ADDRESS", "B2U_AUDIO_PROFILE")
+DEFAULT_AUDIO_PROFILE = "headset-head-unit"
+RUNTIME_ENV_KEY_ORDER = (
+    "B2U_AUTO",
+    "B2U_DEVICES",
+    "B2U_GRAB",
+    "B2U_SHORTCUT",
+    "B2U_DEBUG",
+    "B2U_UAC2",
+    *AUDIO_KEYS,
+    *USB_KEYS,
+)
 ALLOWED_KEYS = set(RUNTIME_ENV_KEY_ORDER)
 
 
@@ -36,6 +48,8 @@ class ServiceSettings:
     shortcut: str = "CTRL+SHIFT+F12"
     debug: bool = False
     uac2: bool = False
+    headset_address: str = ""
+    audio_profile: str = DEFAULT_AUDIO_PROFILE
     usb_vid: int = USB_GADGET_VID_LINUX
     usb_pid: int = USB_GADGET_PID_COMBO
     usb_manufacturer: str = USB_MANUFACTURER
@@ -99,6 +113,10 @@ def _canonical_value_for_key(key: str, settings: ServiceSettings) -> str:
         return _canonical_bool(settings.debug)
     if key == "B2U_UAC2":
         return "1" if settings.uac2 else "0"
+    if key == "B2U_HEADSET_ADDRESS":
+        return _quote_if_needed(settings.headset_address)
+    if key == "B2U_AUDIO_PROFILE":
+        return _quote_if_needed(settings.audio_profile)
     if key == "B2U_USB_VID":
         return usb_configfs_hex_u16(settings.usb_vid)
     if key == "B2U_USB_PID":
@@ -141,6 +159,14 @@ def load_service_settings(env_file: Path = DEFAULT_ENV_FILE) -> ServiceSettings:
             settings.uac2 = _parse_bool(value, key)
         elif key == "B2U_DEVICES":
             settings.devices = _parse_devices(value)
+        elif key == "B2U_HEADSET_ADDRESS":
+            if value and not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", value):
+                raise ServiceSettingsError("B2U_HEADSET_ADDRESS must be a Bluetooth MAC address or empty.")
+            settings.headset_address = value.upper()
+        elif key == "B2U_AUDIO_PROFILE":
+            if not value or not value.isascii() or not value.isprintable():
+                raise ServiceSettingsError("B2U_AUDIO_PROFILE must be a nonempty PipeWire profile name.")
+            settings.audio_profile = value
         elif key in USB_KEYS:
             try:
                 if key == "B2U_USB_VID":
@@ -157,44 +183,87 @@ def load_service_settings(env_file: Path = DEFAULT_ENV_FILE) -> ServiceSettings:
     return settings
 
 
+def render_commented_settings(settings: ServiceSettings) -> str:
+    """Render the complete user-editable appliance configuration."""
+    return f"""# Bluetooth-2-USB appliance configuration
+# Edit values below; quote values containing spaces. Restart bluetooth_2_usb.service to apply.
+# Boolean settings accept 1/0, true/false, yes/no or on/off.
+
+# --- Keyboard, mouse and media controls ---
+# Auto relay: true = all eligible inputs; false = only the listed devices.
+B2U_AUTO={_canonical_value_for_key("B2U_AUTO", settings)}
+# Comma-separated device MAC addresses, input paths, uniq/phys or name filters.
+# Leave empty for automatic discovery when B2U_AUTO=true.
+B2U_DEVICES={_canonical_value_for_key("B2U_DEVICES", settings)}
+# Grab inputs: true = suppress Pi-local input; false = allow local input too.
+B2U_GRAB={_canonical_value_for_key("B2U_GRAB", settings)}
+# Relay pause/resume shortcut (e.g. CTRL+SHIFT+F12); empty disables it.
+B2U_SHORTCUT={_canonical_value_for_key("B2U_SHORTCUT", settings)}
+
+# --- Headset audio ---
+# 1 = expose USB headset playback and capture; 0 = HID-only, no USB audio.
+B2U_UAC2={_canonical_value_for_key("B2U_UAC2", settings)}
+# Paired and trusted headset Bluetooth MAC (AA:BB:CC:DD:EE:FF).
+# Required for the managed audio supervisor when audio is enabled.
+B2U_HEADSET_ADDRESS={_canonical_value_for_key("B2U_HEADSET_ADDRESS", settings)}
+# PipeWire headset profile: headset-head-unit = mSBC (preferred);
+# headset-head-unit-cvsd = CVSD fallback. Use an exact supported profile name.
+B2U_AUDIO_PROFILE={_canonical_value_for_key("B2U_AUDIO_PROFILE", settings)}
+
+# --- Shared USB identity ---
+# Authorized USB vendor and product IDs, hexadecimal (0x0001–0xffff).
+# 0x1209:0x0001 is reserved for private testing only and is not unique.
+B2U_USB_VID={_canonical_value_for_key("B2U_USB_VID", settings)}
+B2U_USB_PID={_canonical_value_for_key("B2U_USB_PID", settings)}
+# Manufacturer shown to the host (1–126 printable ASCII characters).
+B2U_USB_MANUFACTURER={_canonical_value_for_key("B2U_USB_MANUFACTURER", settings)}
+# Exact product name (1–126 printable ASCII characters); empty uses default.
+B2U_USB_PRODUCT={_canonical_value_for_key("B2U_USB_PRODUCT", settings)}
+
+# --- Diagnostics ---
+# Debug logging: true = verbose diagnostic logging; false = normal logging.
+B2U_DEBUG={_canonical_value_for_key("B2U_DEBUG", settings)}
+"""
+
+
+def consolidate_audio_settings(env_file: Path = DEFAULT_ENV_FILE) -> bool:
+    """Copy missing headset settings from the old sibling file into one documented file."""
+    settings = load_service_settings(env_file)
+    original = env_file.read_text(encoding="utf-8") if env_file.exists() else ""
+    existing_keys = {_line_key(line) for line in original.splitlines()}
+    legacy_file = env_file.with_name(f"{env_file.name}_audio")
+    if legacy_file.exists() and any(key not in existing_keys for key in AUDIO_KEYS):
+        legacy = load_service_settings(legacy_file)
+        if "B2U_HEADSET_ADDRESS" not in existing_keys:
+            settings.headset_address = legacy.headset_address
+        if "B2U_AUDIO_PROFILE" not in existing_keys:
+            settings.audio_profile = legacy.audio_profile
+    updated = render_commented_settings(settings)
+    if updated == original:
+        return False
+    env_file.write_text(updated, encoding="utf-8")
+    return True
+
+
 def canonicalize_service_settings_bools(env_file: Path = DEFAULT_ENV_FILE) -> bool:
     if not env_file.exists():
         return False
 
     original_text = env_file.read_text(encoding="utf-8")
     settings = load_service_settings(env_file)
-    leading_lines: list[str] = []
-    trailing_lines: list[str] = []
-    seen_key = False
-
-    for line_number, raw_line in enumerate(original_text.splitlines(), start=1):
-        line = raw_line.strip()
-        if not line:
-            if not seen_key:
-                leading_lines.append(raw_line)
-            continue
-
-        if line.startswith("#"):
-            if seen_key:
-                trailing_lines.append(raw_line)
-            else:
-                leading_lines.append(raw_line)
-            continue
-
-        if "=" not in raw_line:
-            raise ServiceSettingsError(f"{env_file}:{line_number}: expected KEY=value, got {raw_line!r}")
-
-        key, raw_value = raw_line.split("=", 1)
-        key = key.strip()
-        if key not in ALLOWED_KEYS:
-            raise ServiceSettingsError(f"{env_file}:{line_number}: unexpected key {key!r} in runtime settings")
-        seen_key = True
-
-    updated_lines = [
-        *leading_lines,
-        *[f"{key}={_canonical_value_for_key(key, settings)}" for key in RUNTIME_ENV_KEY_ORDER],
-        *trailing_lines,
-    ]
+    # Preserve section headings, explanatory comments and existing key order.
+    lines = original_text.splitlines()
+    last_key_index = {key: index for index, line in enumerate(lines) if (key := _line_key(line))}
+    updated_lines = []
+    for index, line in enumerate(lines):
+        key = _line_key(line)
+        if key is None:
+            updated_lines.append(line)
+        elif last_key_index[key] == index:
+            updated_lines.append(f"{key}={_canonical_value_for_key(key, settings)}")
+    updated_lines.extend(
+        f"{key}={_canonical_value_for_key(key, settings)}" for key in RUNTIME_ENV_KEY_ORDER if key not in last_key_index
+    )
     updated_text = "\n".join(updated_lines)
     if original_text.endswith("\n"):
         updated_text += "\n"
@@ -327,6 +396,11 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--check", action="store_true", help="Validate the settings file.")
     group.add_argument("--audio-enabled", action="store_true", help="Exit successfully only when USB audio is enabled.")
     group.add_argument(
+        "--consolidate-audio",
+        action="store_true",
+        help="Consolidate legacy headset settings and write a commented configuration.",
+    )
+    group.add_argument(
         "--print-shell-command", action="store_true", help="Print a shell-quoted command for the configured runtime."
     )
     group.add_argument("--print-summary-json", action="store_true", help="Print the parsed settings as JSON.")
@@ -344,6 +418,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.consolidate_audio:
+            normalize_service_settings_file(DEFAULT_ENV_FILE)
+            consolidate_audio_settings(DEFAULT_ENV_FILE)
+            return 0
         if args.canonicalize_bools:
             normalize_service_settings_file(DEFAULT_ENV_FILE)
             canonicalize_service_settings_bools(DEFAULT_ENV_FILE)
@@ -354,6 +432,9 @@ def main(argv: list[str] | None = None) -> int:
         return 255 if args.audio_enabled else 1
 
     if args.audio_enabled:
+        if settings.uac2 and not settings.headset_address:
+            print("B2U_HEADSET_ADDRESS is required for the managed audio supervisor.", file=sys.stderr)
+            return 255
         return 0 if settings.uac2 else 1
     if args.check:
         return 0

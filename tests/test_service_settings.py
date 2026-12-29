@@ -258,11 +258,14 @@ class ServiceSettingsTest(unittest.TestCase):
                     [
                         "# Managed runtime settings",
                         "B2U_AUTO=true",
-                        "B2U_DEVICES='MX Keys'",
+                        "",
                         "B2U_GRAB=true",
-                        "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
+                        "B2U_DEVICES='MX Keys'",
+                        "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_UAC2=0",
+                        "B2U_HEADSET_ADDRESS=",
+                        "B2U_AUDIO_PROFILE=headset-head-unit",
                         "B2U_USB_VID=0x1d6b",
                         "B2U_USB_PID=0x0104",
                         "B2U_USB_MANUFACTURER=quaxalber",
@@ -284,6 +287,8 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
                         "B2U_UAC2=0",
+                        "B2U_HEADSET_ADDRESS=",
+                        "B2U_AUDIO_PROFILE=headset-head-unit",
                         "B2U_USB_VID=0x1d6b",
                         "B2U_USB_PID=0x0104",
                         "B2U_USB_MANUFACTURER=quaxalber",
@@ -351,6 +356,8 @@ class ServiceSettingsTest(unittest.TestCase):
                         "B2U_SHORTCUT=CTRL+SHIFT+F12",
                         "B2U_DEBUG=false",
                         "B2U_UAC2=0",
+                        "B2U_HEADSET_ADDRESS=",
+                        "B2U_AUDIO_PROFILE=headset-head-unit",
                         "B2U_USB_VID=0x1d6b",
                         "B2U_USB_PID=0x0104",
                         "B2U_USB_MANUFACTURER=quaxalber",
@@ -404,11 +411,43 @@ class ServiceSettingsTest(unittest.TestCase):
                 self.assertEqual(service_settings.main(["--audio-enabled"]), 1)
                 for value, expected in (("1", 0), ("0", 1), ("true", 0), ("false", 1)):
                     with self.subTest(value=value):
-                        env_file.write_text(f"B2U_UAC2={value}\n", encoding="utf-8")
+                        env_file.write_text(
+                            f"B2U_UAC2={value}\nB2U_HEADSET_ADDRESS=AA:BB:CC:DD:EE:03\n", encoding="utf-8"
+                        )
                         self.assertEqual(service_settings.main(["--audio-enabled"]), expected)
                         settings = load_service_settings(env_file)
                         self.assertEqual("--uac2" in build_runtime_argv(settings), expected == 0)
                         canonicalize_service_settings_bools(env_file)
                         self.assertIn(f"B2U_UAC2={1 if expected == 0 else 0}\n", env_file.read_text())
                 env_file.write_text("B2U_UAC2=invalid\n", encoding="utf-8")
+                self.assertEqual(service_settings.main(["--audio-enabled"]), 255)
+
+    def test_consolidation_preserves_values_and_comments(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env = Path(tmpdir) / "bluetooth_2_usb"
+            legacy = Path(tmpdir) / "bluetooth_2_usb_audio"
+            env.write_text("B2U_UAC2=1\nB2U_GRAB=false\nB2U_USB_PRODUCT='USB Composite Device'\n")
+            legacy.write_text("B2U_HEADSET_ADDRESS=aa:bb:cc:dd:ee:03\nB2U_AUDIO_PROFILE=headset-head-unit-cvsd\n")
+            self.assertTrue(service_settings.consolidate_audio_settings(env))
+            settings = load_service_settings(env)
+            self.assertEqual(settings.headset_address, "AA:BB:CC:DD:EE:03")
+            self.assertEqual(settings.audio_profile, "headset-head-unit-cvsd")
+            self.assertTrue(settings.uac2)
+            self.assertFalse(settings.grab)
+            self.assertEqual(settings.usb_product, "USB Composite Device")
+            text = env.read_text()
+            self.assertIn("# --- Headset audio ---", text)
+            self.assertFalse(canonicalize_service_settings_bools(env))
+            legacy.write_text("B2U_HEADSET_ADDRESS=AA:BB:CC:DD:EE:99\n")
+            self.assertFalse(service_settings.consolidate_audio_settings(env))
+            self.assertEqual(env.read_text(), text)
+
+    def test_headset_validation_and_missing_managed_address(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env = Path(tmpdir) / "bluetooth_2_usb"
+            env.write_text("B2U_HEADSET_ADDRESS=not-a-mac\n")
+            with self.assertRaises(ServiceSettingsError):
+                load_service_settings(env)
+            env.write_text("B2U_UAC2=1\n")
+            with patch.object(service_settings, "DEFAULT_ENV_FILE", env):
                 self.assertEqual(service_settings.main(["--audio-enabled"]), 255)
